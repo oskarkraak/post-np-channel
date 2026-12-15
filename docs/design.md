@@ -129,7 +129,7 @@ This works as in the prototype ([README](../prototype/entropy-check/README.md)):
 
 ## 6. Pairing and pad transfer
 
-The user's side is in journey §5.3: connect the cable, wait a few minutes, compare a code, name the contact. PNPC adds one step: entering the relay address (§9.2).
+The user's side is in journey §5.3: connect the cable, wait a few minutes, compare a code, name the contact and, the first time, enter the relay address (§9.2).
 
 **Both people contribute.** Before the meeting, each phone generates a contribution the size of the chosen pad. At the meeting, each phone sends its contribution to the other, and both compute pad = contribution A ⊕ contribution B.
 

@@ -39,7 +39,7 @@ This doc describes how using PNPC should feel, from installing it to the day P =
 4. **Pad is a visible, budgeted resource**, like battery charge or prepaid data. Expensive actions show their cost before they happen.
 5. **Failures are safe.** A crash never causes pad reuse, tampered messages are dropped and reported, and contacts can freeze the pad of a lost phone.
 6. **Usable today.** Everything works now, while P ≠ NP, so people have pads in place before any algorithm appears.
-7. **Any carrier.** Ciphertext can travel over PNPC's relay, other messengers, email, SMS or radio. Security never depends on the carrier.
+7. **Any carrier.** Ciphertext can travel over a self-hosted relay, other messengers, email, SMS or radio. Security never depends on the carrier.
 
 ---
 
@@ -111,7 +111,7 @@ This doc describes how using PNPC should feel, from installing it to the day P =
 1. Both open "Add contact in person" and connect their phones with a USB-C data cable.
 2. A progress bar runs for a few minutes (§7).
 3. Both screens show the same short check code. They compare it and confirm.
-4. Each names the other.
+4. Each names the other. The first time, one of them also enters the address of the relay they will use (§5.4).
 5. The chat opens.
 
 **Never over radio.** The pad never travels over Bluetooth, Wi-Fi Direct, NFC or the internet. Radio can be recorded, and anything protected by computational encryption can be decrypted later (survey §4.2.1, the Zendo failure).
@@ -123,7 +123,7 @@ This doc describes how using PNPC should feel, from installing it to the day P =
 - **Pad layout.** The pad is split into one stream per direction (A→B and B→A) plus a small reserve (main doc §9.2).
 - **Copy check.** The check code is a universal hash of the pad, with a key chosen after the copy, so both sides know they hold identical pads (main doc §9.3).
 - **Cable check.** One phone acts as USB host. Many USB-C cables only carry power, so the app detects a charge-only cable and asks for a data cable. The phone-to-phone cable link still needs testing on real phones.
-- **Nothing else to configure.** MAC keys and masks come from the pad itself.
+- **The relay is the only setting.** Its address crosses the cable with the pad. Mailbox names, MAC keys and masks come from the pad itself.
 - **Possible addition: hedge key.** This isn't part of the core journey. A later version could also exchange a 256-bit AES key here and add a conventional encryption layer under the pad (main doc §9.2, item 4). It does nothing under P = NP, but while P ≠ NP it would keep messages safe if the pad turned out to be flawed, for example through weak camera randomness or a pad-handling bug.
 
 ### 5.4 Everyday messaging
@@ -139,7 +139,8 @@ This doc describes how using PNPC should feel, from installing it to the day P =
 
 - **Encryption:** one-time pad and an information-theoretic MAC on every message. The pad offset is saved before sending, and retransmissions are byte-identical (main doc §9.2–9.3). Used pad is erased once a message is processed.
 - **Fixed sizes:** messages are padded to a few fixed sizes to hide their length. This costs some pad.
-- **Transport:** by default PNPC's own store-and-forward relay, but any carrier works, because security is inside the message. The relay and push notifications still see who talks to whom, when and how much, and under P = NP so does anyone recording the connection. Cover traffic would hide it, but costs bandwidth and battery all the time, so PNPC doesn't use it (main doc §8.7).
+- **Transport:** a store-and-forward relay hosted by one of the pair, a friend or their organisation. PNPC doesn't run one. The app keeps a connection to the relay open, so no push service is involved. A pair can move to another relay at any time, and any other carrier works too, because security is inside the message.
+- **Metadata:** the relay sees who talks to whom, when and how much, and under P = NP so does anyone recording the connection. Cover traffic would hide it, but costs bandwidth and battery all the time, so PNPC doesn't use it (main doc §8.7).
 - **History:** saved chat history is only as safe as the phone, because encryption at rest with a short key does not survive P = NP (main doc §8.6). History is kept by default, and users can turn on disappearing messages.
 
 ### 5.5 Pad gauge, top-up and running out
