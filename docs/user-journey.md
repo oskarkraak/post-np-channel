@@ -120,11 +120,11 @@ This doc describes how using PNPC should feel, from installing it to the day P =
 
 **Behind the scenes:**
 
-- **Pad layout.** The pad is split into one stream per direction (A→B and B→A) plus a small reserve (main doc §9.2).
+- **Pad layout.** The pad is cut into blocks, and each block belongs to one direction (A→B or B→A), so the two phones never use the same bytes. Each direction starts with half. A phone that runs low gets unused blocks handed over by the other, so no pad sits idle while one person sends more. Each direction keeps its last block as a reserve for text (§5.5, main doc §9.2).
 - **Copy check.** The check code is a universal hash of the pad, with a key chosen after the copy, so both sides know they hold identical pads (main doc §9.3).
 - **Cable check.** One phone acts as USB host. Many USB-C cables only carry power, so the app detects a charge-only cable and asks for a data cable. The phone-to-phone cable link still needs testing on real phones.
 - **The relay is the only setting.** Its address crosses the cable with the pad. Mailbox names, MAC keys and masks come from the pad itself.
-- **Possible addition: hedge key.** This isn't part of the core journey. A later version could also exchange a 256-bit AES key here and add a conventional encryption layer under the pad (main doc §9.2, item 4). It does nothing under P = NP, but while P ≠ NP it would keep messages safe if the pad turned out to be flawed, for example through weak camera randomness or a pad-handling bug.
+- **Hedge key (after the first version).** Each phone also sends 256 bits from Android's random generator, and the XOR of the two is the key for a conventional ChaCha20-Poly1305 layer under the pad (main doc §9.2, item 4). It does nothing under P = NP, but while P ≠ NP it keeps messages safe if the pad turns out to be flawed, for example through weak camera randomness or a pad-handling bug. Contacts paired with the first version get it at their next top-up.
 
 ### 5.4 Everyday messaging
 
