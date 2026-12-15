@@ -233,8 +233,13 @@ class SettingsActivity : Activity() {
         title = "Settings"
         val store = App.store
         val root = Ui.column(this)
-        root.addView(Ui.title(this, "Relay"))
-        root.addView(Ui.text(this, "Offered when you add a contact. Each pair uses a relay that one of you, a friend or your organisation runs.", 13f, dim = true))
+        root.addView(Ui.title(this, "Default relay"))
+        root.addView(Ui.text(
+            this,
+            "Fills in the relay field when you add a contact, where you can still change it. It becomes the last relay you used. " +
+                "Changing it here moves no chat: to move one, open the contact. Each pair uses a relay that one of you, a friend or your organisation runs.",
+            13f, dim = true,
+        ))
         val relay = Ui.edit(this, "host:port#fingerprint", store.lastRelay)
         root.addView(relay)
         root.addView(Ui.button(this, "Save") {
