@@ -69,21 +69,17 @@ class Calibrator(
 
     private fun meanFraction(f: Frame): Double = (Stats.mean(f.samples) - f.black) / (f.white - f.black)
 
-    fun run(): Calibration {
-        note("PNPC calibration ${files.id}")
-        note("Phone: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}")
-        report.append(info.describe())
-        note("Region: ${roi.width} x ${roi.height} pixels at (${roi.x0}, ${roi.y0}), ${roi.sampleCount(pattern)} samples per frame")
-        note("")
+    private class Level(val e: Long, val iso: Int, val frac: Double, val black: Double, val white: Int) {
+        val range: Double get() = white - black
+    }
 
-        // 1. Light level: fill the sampled pixels to about half their range.
-        note("1. Light level")
-        val isoLimit = if (info.maxAnalogIso > 0) min(info.maxAnalogIso, info.isoRange.second) else info.isoRange.second
-        var iso = info.isoRange.first
-        var e = 4_000_000L.coerceIn(minE, maxE)
-        var frac = 0.0
-        var last: Frame? = null
+    /** Finds the exposure that fills the sampled pixels to about half their range; raises ISO up to [isoLimit] when too dark. */
+    private fun findLevel(startE: Long, startIso: Int, isoLimit: Int): Level {
+        var iso = startIso
+        var e = startE.coerceIn(minE, maxE)
         while (true) {
+            var frac: Double
+            var last: Frame
             var step = 0
             while (true) {
                 checkStop()
@@ -104,26 +100,22 @@ class Calibrator(
                 note("   too dark at the longest exposure; trying ISO $iso")
                 continue
             }
-            break
+            return Level(e, iso, frac, last.black, last.white)
         }
-        val reasons = mutableListOf<String>()
-        if (frac > 0.75) reasons += "Too bright even at the shortest exposure. Put a second sheet of paper under the phone."
-        if (frac < 0.25) reasons += "Too dark. Check that the torch comes on and the phone lies on its back on white paper."
-        if (reasons.isNotEmpty()) return finish(reasons, iso, e, 0.0, 0.0, SampleWindow(0, 0), 0.0, 0, 0.0, 0.0)
-        val black = last.black
-        val range = last.white - black
-        note("   operating point: exposure %.3f ms, ISO %d, black level %.1f, white level %d".format(e / 1e6, iso, black, last.white))
-        note("")
+    }
 
-        // 2. Photon transfer curve.
-        note("2. Photon transfer curve (mean signal vs temporal noise variance, in DN)")
+    private fun noteLevel(l: Level) =
+        note("   operating point: exposure %.3f ms, ISO %d, black level %.1f, white level %d".format(l.e / 1e6, l.iso, l.black, l.white))
+
+    /** Measures the photon transfer curve around [l] and fits it. */
+    private fun curve(l: Level, csvName: String): PtcFit? {
         val factors = doubleArrayOf(0.05, 0.08, 0.12, 0.18, 0.27, 0.4, 0.6, 0.9, 1.25, 1.6)
-        val exposures = factors.map { (e * it).toLong().coerceIn(minE, maxE) }.distinct()
+        val exposures = factors.map { (l.e * it).toLong().coerceIn(minE, maxE) }.distinct()
         val points = ArrayList<PtcPoint>()
         val csv = StringBuilder("exposure_ms,iso,mean_dn,variance_dn2,samples\n")
         for (x in exposures) {
             checkStop()
-            s.setSettings(x, iso)
+            s.setSettings(x, l.iso)
             val fr = s.frames(2, timeoutMs(x))
             val ps = Stats.pair(fr[0].samples, fr[1].samples)
             val p = PtcPoint(fr[0].exposureNs, fr[0].iso, ps.mean - fr[0].black, ps.variance, ps.n)
@@ -131,12 +123,11 @@ class Calibrator(
             csv.append("%.4f,%d,%.3f,%.4f,%d\n".format(Locale.US, p.exposureNs / 1e6, p.iso, p.mean, p.variance, p.n))
             note("   exposure %8.3f ms: mean %8.1f, variance %9.2f".format(p.exposureNs / 1e6, p.mean, p.variance))
         }
-        files.writeText("ptc.csv", csv.toString())
-        val fit = Ptc.fit(points, range)
-        if (fit == null) {
-            reasons += "Too few usable points on the photon transfer curve."
-            return finish(reasons, iso, e, 0.0, 0.0, SampleWindow(0, 0), 0.0, 0, 0.0, 0.0)
-        }
+        files.writeText(csvName, csv.toString())
+        return Ptc.fit(points, l.range)
+    }
+
+    private fun noteFit(fit: PtcFit) {
         note(
             "   fit: variance = %.4f x mean %+.2f   (R² = %.5f, %d points, brightness span %.1fx)"
                 .format(fit.gain, fit.readVariance, fit.r2, fit.pointsUsed, fit.meanSpan),
@@ -146,6 +137,73 @@ class Calibrator(
         } else {
             note("   sensor gain K = %.4f DN per electron; the fit gives a negative read noise variance, which a real sensor can't have".format(fit.gain))
         }
+    }
+
+    /** The checks a curve must pass to count as photon noise. */
+    private fun curveHolds(fit: PtcFit): Boolean = fit.r2 >= 0.98 && fit.pointsUsed >= 6 && fit.meanSpan >= 4.0 && fit.gain > 0.0
+
+    fun run(): Calibration {
+        note("PNPC calibration ${files.id}")
+        note("Phone: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}")
+        report.append(info.describe())
+        note("Region: ${roi.width} x ${roi.height} pixels at (${roi.x0}, ${roi.y0}), ${roi.sampleCount(pattern)} samples per frame")
+        note("")
+
+        // 1. Light level: fill the sampled pixels to about half their range.
+        note("1. Light level")
+        val isoLimit = if (info.maxAnalogIso > 0) min(info.maxAnalogIso, info.isoRange.second) else info.isoRange.second
+        var level = findLevel(4_000_000L, info.isoRange.first, isoLimit)
+        val reasons = mutableListOf<String>()
+        if (level.frac > 0.75) reasons += "Too bright even at the shortest exposure. Put a second sheet of paper under the phone."
+        if (level.frac < 0.25) reasons += "Too dark. Check that the torch comes on and the phone lies on its back on white paper."
+        if (reasons.isNotEmpty()) return finish(reasons, level.iso, level.e, 0.0, 0.0, SampleWindow(0, 0), 0.0, 0, 0.0, 0.0)
+        noteLevel(level)
+        note("")
+
+        // 2. Photon transfer curve.
+        note("2. Photon transfer curve (mean signal vs temporal noise variance, in DN)")
+        val firstFit = curve(level, "ptc.csv")
+        if (firstFit == null) {
+            reasons += "Too few usable points on the photon transfer curve."
+            return finish(reasons, level.iso, level.e, 0.0, 0.0, SampleWindow(0, 0), 0.0, 0, 0.0, 0.0)
+        }
+        var fit: PtcFit = firstFit
+        noteFit(fit)
+
+        // 2b. Finer steps. At the lowest ISO one raw unit can stand for dozens of electrons: the
+        // shot noise then spans only a few units, and few bits per sample are usable. More analog
+        // gain makes the steps finer, up to about one unit per electron. Digital gain only stretches
+        // coarse steps, so only ISOs the camera reports as analog are tried. The new curve must pass
+        // the same checks, and it is used only if it gives more usable bits.
+        val bitsBefore = EntropyModel.window(fit.gain, level.frac * level.range).bits
+        if (fit.gain > 0.0 && fit.gain < 0.5 && info.maxAnalogIso > level.iso) {
+            val target = min(info.maxAnalogIso.toDouble(), level.iso / fit.gain).toInt()
+            if (target >= 2 * level.iso) {
+                note("")
+                note("2b. Finer steps: one raw unit is about %.0f electrons at ISO %d; trying ISO %d".format(1 / fit.gain, level.iso, target))
+                val finer = findLevel(level.e * level.iso / target, target, target)
+                if (finer.frac in 0.25..0.75) {
+                    noteLevel(finer)
+                    val finerFit = curve(finer, "ptc-iso$target.csv")
+                    if (finerFit != null) {
+                        noteFit(finerFit)
+                        val bitsAfter = EntropyModel.window(finerFit.gain, finer.frac * finer.range).bits
+                        if (bitsAfter > bitsBefore && curveHolds(finerFit)) {
+                            note("   using ISO %d: %d usable bits per sample instead of %d".format(target, bitsAfter, bitsBefore))
+                            level = finer
+                            fit = finerFit
+                        } else {
+                            note("   no better: staying at ISO ${level.iso}")
+                        }
+                    }
+                } else {
+                    note("   couldn't set the light level at ISO $target: staying at ISO ${level.iso}")
+                }
+            }
+        }
+        val e = level.e
+        val iso = level.iso
+        val range = level.range
         if (fit.r2 < 0.98) reasons += "Noise doesn't grow in a straight line with brightness (R² %.4f < 0.98), so it isn't clearly photon noise.".format(fit.r2)
         if (fit.pointsUsed < 6) reasons += "Only ${fit.pointsUsed} usable curve points (need 6)."
         if (fit.meanSpan < 4.0) reasons += "Curve covers only a %.1fx brightness range (need 4x).".format(fit.meanSpan)
@@ -189,7 +247,7 @@ class Calibrator(
             files.file("samples-${window.bits}bit.bin").writeBytes(bytes)
             note("   NIST most-common-value estimate: %.4f of %d bits per sample (%d samples)".format(mcv, window.bits, bytes.size))
         }
-        if (window.bits < 2) reasons += "Too little shot noise: only ${window.bits} usable bits per sample (need 2)."
+        if (window.bits < 2) reasons += "Too little shot noise: only ${window.bits} usable bits per sample (need 2). Shot noise %.1f raw units at ISO %d, %.3f units per electron.".format(shotSigma, iso, fit.gain)
         if (window.bits >= 1 && mcv < 0.5 * window.bits) reasons += "The statistical estimate (%.3f bits) is below half of the %d sample bits.".format(mcv, window.bits)
         val credit = if (window.bits >= 1) EntropyModel.credit(window, mcv) else 0.0
         val outputBits = if (window.bits >= 1) ToeplitzExtractor.outputBitsFor(BLOCK_BITS * credit / window.bits) else 0
