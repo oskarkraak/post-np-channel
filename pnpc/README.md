@@ -1,8 +1,8 @@
-# PNPC 1.0.0
+# PNPC
 
 A messenger whose messages stay secret even if P = NP: one-time pads made from camera noise, exchanged in person by USB cable, and authenticated with Wegman–Carter MACs. Why and how: [design](../docs/design.md); exact formats: [core spec](../docs/core-spec.md).
 
-This first version has everything in the design's scope (design §2) except QR pairing and the hedge layer:
+Version 1 has everything in the design's scope (design §2) except QR pairing and the hedge layer:
 
 - preparing pad from camera noise, and pairing or topping up by USB cable;
 - texts, photos, files, voice notes and voice calls;
@@ -30,9 +30,13 @@ You need JDK 17 and the Android SDK (platform 36).
 ./gradlew :relay:relayJar :app:assembleRelease
 ```
 
-- The relay is `relay/build/dist/pnpc-relay-1.0.0.jar`: one file, Java 17 or later.
+- The relay is `relay/build/dist/pnpc-relay-<version>.jar`: one file, Java 17 or later.
 - The app is in `app/build/outputs/apk/release/`. Android won't install it until it is signed (see below).
 - Debug builds (`:app:assembleDebug`) add two test aids that release builds don't contain: test pad from Android's random generator, and pairing over the network for emulators. Never use them for real contacts.
+
+### Versions
+
+PNPC uses [semantic versioning](https://semver.org). The version is set in one place, `pnpcVersion` in `gradle.properties`, and every update raises at least its last number. The app's versionCode is derived from it (1.2.3 becomes 10203), so Android accepts each release as an update. `java -jar pnpc-relay.jar --version` prints the relay's.
 
 ### Signing
 
@@ -52,8 +56,10 @@ Under P = NP, signatures can be forged anyway, so none of this protects the app 
 
 Each pair of users needs a relay that one of them, a friend or an organisation runs (design §9.2). Any always-on machine with a public address works, for example a small rented server, or a home server with the port forwarded.
 
+Copy the relay jar to the machine as `pnpc-relay.jar`, so updating it means replacing one file, and start it:
+
 ```powershell
-java -jar pnpc-relay-1.0.0.jar --name relay.example.org
+java -jar pnpc-relay.jar --name relay.example.org
 ```
 
 - It prints the address to enter in PNPC, such as `relay.example.org:7443#3f2a…`. The part after `#` is the fingerprint of the relay's certificate, which phones check.
@@ -69,7 +75,7 @@ Description=PNPC relay
 After=network-online.target
 
 [Service]
-ExecStart=/usr/bin/java -jar /opt/pnpc/pnpc-relay-1.0.0.jar --name relay.example.org --data /var/lib/pnpc-relay
+ExecStart=/usr/bin/java -jar /opt/pnpc/pnpc-relay.jar --name relay.example.org --data /var/lib/pnpc-relay
 User=pnpc
 Restart=always
 

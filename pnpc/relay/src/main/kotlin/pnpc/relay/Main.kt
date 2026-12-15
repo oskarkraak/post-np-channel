@@ -3,10 +3,11 @@ package pnpc.relay
 import java.io.File
 import kotlin.system.exitProcess
 
-const val VERSION = "1.0.0"
+/** From the jar's manifest, set by the build from gradle.properties; "dev" when run from classes. */
+val VERSION: String = Relay::class.java.`package`?.implementationVersion ?: "dev"
 private const val KEY_PASSWORD = "pnpc-relay"
 
-private const val USAGE = """PNPC relay $VERSION
+private val USAGE = """PNPC relay $VERSION
 
 Usage: java -jar pnpc-relay-$VERSION.jar [options]
 

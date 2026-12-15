@@ -23,11 +23,13 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
 }
 
-// A single runnable jar: java -jar pnpc-relay-1.0.0.jar
+val pnpcVersion = providers.gradleProperty("pnpcVersion").get()
+
+// A single runnable jar, pnpc-relay-<version>.jar. Main.kt reads the version from its manifest.
 tasks.register<Jar>("relayJar") {
-    archiveFileName.set("pnpc-relay-1.0.0.jar")
+    archiveFileName.set("pnpc-relay-$pnpcVersion.jar")
     destinationDirectory.set(layout.buildDirectory.dir("dist"))
-    manifest { attributes["Main-Class"] = "pnpc.relay.MainKt" }
+    manifest { attributes("Main-Class" to "pnpc.relay.MainKt", "Implementation-Version" to pnpcVersion) }
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     from(sourceSets.main.get().output)
     dependsOn(configurations.runtimeClasspath)

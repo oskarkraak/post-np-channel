@@ -1,6 +1,6 @@
 # PNPC: core spec
 
-The exact formats and rules of PNPC 1.0.0's security core, relay protocol and pairing. The [design](design.md) says why; this says what, precisely enough to write a compatible implementation or to review this one. The reference code is `pnpc/core` (Kotlin), and §9's test vectors are checked by `SpecVectorTest`.
+The exact formats and rules of PNPC's security core, relay protocol and pairing, as of PNPC 1 (wire version 1). The [design](design.md) says why; this says what, precisely enough to write a compatible implementation or to review this one. The reference code is `pnpc/core` (Kotlin), and §9's test vectors are checked by `SpecVectorTest`.
 
 All integers are unsigned and big-endian unless stated otherwise. "Pad" means the shared one-time pad of one segment.
 
@@ -96,7 +96,7 @@ A packet's pad lies entirely inside one block that its sender owns. Within a blo
 | 0x13 | MOVE_RELAY | Small | Reliable |
 | 0x14 | CLOSE | Small | Reliable |
 | 0x20 | CALL_RING | Small | Reliable |
-| 0x21 | CALL_ACCEPT | Small | Reliable (not sent in 1.0.0) |
+| 0x21 | CALL_ACCEPT | Small | Reliable (not sent yet) |
 | 0x22 | CALL_END | Small | Reliable |
 
 A receiver ignores unknown types, and payloads that are authentic but malformed.
