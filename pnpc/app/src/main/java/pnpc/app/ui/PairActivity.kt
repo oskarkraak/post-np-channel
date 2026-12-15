@@ -68,6 +68,14 @@ class PairActivity : Activity() {
         setup = Ui.column(this, 0)
         val ready = store.contribution.readyBytes()
         setup.addView(Ui.text(this, "Prepared pad on this phone: ${Messenger.padText(ready)}", 16f, bold = true))
+        val minimum = store.contribution.chunkSize
+        if (ready < minimum) {
+            setup.addView(Ui.text(
+                this,
+                "Not enough yet: each phone needs at least ${minimum shr 20} MB of prepared pad. Go back, tap Prepare pad, and come back when it's done.",
+                15f,
+            ).apply { setTextColor(Ui.accent) })
+        }
         setup.addView(Ui.text(
             this,
             "1. Open this screen on both phones.\n2. Connect the phones with a USB-C data cable.\n\n" +

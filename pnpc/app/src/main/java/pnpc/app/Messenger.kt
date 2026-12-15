@@ -43,6 +43,7 @@ class App : Application() {
             override fun onActivityStarted(a: android.app.Activity) { visible++ }
             override fun onActivityStopped(a: android.app.Activity) { visible-- }
             override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) {}
+            override fun onActivityPostCreated(a: android.app.Activity, b: android.os.Bundle?) { pnpc.app.ui.Ui.fitSystemBars(a) }
             override fun onActivityResumed(a: android.app.Activity) {}
             override fun onActivityPaused(a: android.app.Activity) {}
             override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
@@ -69,8 +70,8 @@ object Messenger {
     /** Sends run one at a time, off the main thread. */
     val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "pnpc-send") }
     private val listeners = CopyOnWriteArrayList<(String) -> Unit>()
-    /** Incoming files in progress: message ID to (chunks here, chunks in all). */
-    val progress = ConcurrentHashMap<Long, Pair<Int, Int>>()
+    /** Files being received: (contact ID, message ID) to (chunks received, chunks in all). */
+    val progress = ConcurrentHashMap<Pair<String, Long>, Pair<Int, Int>>()
     /** The chat on screen, whose messages need no notification. */
     @Volatile var visibleChat: String? = null
 
@@ -178,7 +179,7 @@ object Messenger {
                 changed(p.id)
             }
             is Event.FileReceived -> {
-                progress.remove(e.head.msgId)
+                progress.remove(p.id to e.head.msgId)
                 if (!store.db.has(p.id, e.head.msgId, false)) {
                     val safe = e.head.name.replace(Regex("[^A-Za-z0-9._ -]"), "_").take(80).ifBlank { "file" }
                     val dst = File(store.mediaFor(p), "%016x-%s".format(e.head.msgId, safe))
@@ -194,7 +195,7 @@ object Messenger {
                 changed(p.id)
             }
             is Event.FileProgress -> {
-                progress[e.msgId] = e.have to e.total
+                progress[p.id to e.msgId] = e.have to e.total
                 changed(p.id)
             }
             is Event.Delivered -> {
@@ -344,6 +345,7 @@ object Messenger {
         val g = core.gauge()
         val left = padText(g.sendBytes + g.peerBytes) + " left"
         val d = g.daysLeft ?: return "$left · no use yet"
+        if (d > 3650) return "$left · over 10 years at your current use"
         return "$left · about ${timePhrase(d)} at your current use"
     }
 

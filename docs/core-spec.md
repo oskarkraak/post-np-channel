@@ -130,7 +130,7 @@ A receiver ignores unknown types, and payloads that are authentic but malformed.
 ### 4.4 Calls
 
 - **CALL_RING, CALL_ACCEPT, CALL_END:** `[type][call ID, 16 bytes][extra u64]`.
-  - For a ring, extra is the caller's clock in milliseconds since 1970. A ring more than 60 seconds old is shown as a missed call.
+  - For a ring, extra is the caller's clock in milliseconds since 1970. The two phones' clocks may differ, so this only rules out stale rings: one more than 10 minutes old is shown as a missed call. A caller who gives up sends CALL_END, which follows the ring and ends it as missed.
   - For an end, extra is the reason: 0 hang-up, 1 declined, 2 busy, 3 no answer.
 - **Call audio (call class):** `[length₁ u8][Opus frame₁][length₂ u8][Opus frame₂]`, zero-padded to 160 bytes. Each frame is 20 ms of 48 kHz mono Opus at a constant 30 kbit/s; a length of 0 ends the list. One packet leaves every 40 ms whatever the audio, and silence is sent as an empty packet.
 

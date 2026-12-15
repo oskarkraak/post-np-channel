@@ -60,6 +60,10 @@ object CallManager {
     private var timeout: ScheduledFuture<*>? = null
     private var commits: ScheduledFuture<*>? = null
     private const val RING_MS = 60_000L
+    /** A ring older than this by our clock is missed, whatever the two phones' clocks say. */
+    private const val STALE_MS = 10 * 60_000L
+    /** How long to hold a ring that looks old, in case the caller's end signal follows it. */
+    private const val SETTLE_MS = 2_000L
     private const val NOTE_ID = 77
 
     fun listen(l: () -> Unit) = listeners.add(l)
@@ -90,7 +94,11 @@ object CallManager {
     private fun onSignal(p: Peer, e: Event.Call) {
         when (e.type) {
             Payload.CALL_RING -> {
-                if (abs(System.currentTimeMillis() - e.extra) > RING_MS) {
+                // The ring carries the caller's clock, which may differ from ours, so its age only
+                // rules out very old rings. A caller who gave up has already sent CALL_END, which
+                // follows the ring in order and ends it as missed.
+                val age = abs(System.currentTimeMillis() - e.extra)
+                if (age > STALE_MS) {
                     Messenger.system(p, "Missed call")
                     return
                 }
@@ -101,7 +109,13 @@ object CallManager {
                 }
                 val c = Call(p, e.callId, false)
                 current = c
-                showIncoming(c)
+                if (age < 10_000L) {
+                    showIncoming(c)
+                } else {
+                    timer.schedule({
+                        synchronized(this) { if (current === c && c.state == State.RINGING) showIncoming(c) }
+                    }, SETTLE_MS, TimeUnit.MILLISECONDS)
+                }
                 timeout = timer.schedule({
                     if (current === c && c.state == State.RINGING) finish("Missed call")
                 }, RING_MS, TimeUnit.MILLISECONDS)

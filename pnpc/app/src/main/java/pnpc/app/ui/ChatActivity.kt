@@ -80,16 +80,24 @@ class ChatActivity : Activity() {
             hint = "Message"
             maxLines = 5
         }
-        recordButton = Ui.button(this, "🎤") { toggleRecording() }
+        recordButton = Ui.button(this, "🎤") { toggleRecording() }.apply { narrow() }
         bar = Ui.row(
             this,
-            Ui.button(this, "+") { attach() },
+            Ui.button(this, "+") { attach() }.apply { narrow() },
             recordButton,
             Ui.weight(input),
             Ui.button(this, "Send") { sendText() },
         )
         root.addView(bar)
         setContentView(root)
+    }
+
+    /** Icon buttons as narrow as their label, so the text field gets the room. */
+    private fun Button.narrow() {
+        minWidth = 0
+        minimumWidth = 0
+        val p = Ui.dp(this@ChatActivity, 14)
+        setPadding(p, paddingTop, p, paddingBottom)
     }
 
     override fun onResume() {
@@ -112,7 +120,7 @@ class ChatActivity : Activity() {
     private fun refresh() {
         messages = App.store.db.list(peer.id)
         adapter.notifyDataSetChanged()
-        val receiving = Messenger.progress.values.firstOrNull()
+        val receiving = Messenger.progress.entries.firstOrNull { it.key.first == peer.id }?.value
         actionBar?.subtitle = when {
             !peer.active -> peer.status
             receiving != null -> "Receiving a file: ${receiving.first * 100 / maxOf(1, receiving.second)} %"

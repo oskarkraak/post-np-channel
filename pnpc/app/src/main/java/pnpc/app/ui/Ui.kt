@@ -12,6 +12,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
@@ -20,6 +21,7 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.webkit.MimeTypeMap
 import android.widget.Button
 import android.widget.EditText
@@ -96,6 +98,30 @@ object Ui {
     }
 
     val accent = Color.rgb(0x2e, 0x7d, 0x5b)
+
+    /**
+     * Keeps a screen's content clear of the status bar, action bar, navigation bar, display cutout
+     * and keyboard. From Android 15 an app targeting it is drawn edge to edge: the platform action
+     * bar then lies over the content instead of pushing it down, and the insets the content receives
+     * include the action bar's height. On older versions the framework has already made room, and
+     * the insets that reach the content are zero.
+     */
+    fun fitSystemBars(a: Activity) {
+        val content = a.findViewById<ViewGroup>(android.R.id.content) ?: return
+        content.setOnApplyWindowInsetsListener { v, insets ->
+            if (Build.VERSION.SDK_INT >= 30) {
+                val i = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+                v.setPadding(i.left, i.top, i.right, i.bottom)
+                WindowInsets.CONSUMED
+            } else {
+                @Suppress("DEPRECATION")
+                v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+                @Suppress("DEPRECATION")
+                insets.consumeSystemWindowInsets()
+            }
+        }
+        content.requestApplyInsets()
+    }
 }
 
 /**
