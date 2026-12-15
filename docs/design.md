@@ -203,7 +203,7 @@ So a block is never owned by both phones. If the handover packet is lost, the bl
 
 ## 8. Messages
 
-This section summarises the security core. Its spec gives exact formats and test vectors, modelled on entropy-ledger's (survey §4.1.3).
+This section summarises the security core. Its spec, [core-spec.md](core-spec.md), gives exact formats and test vectors, modelled on entropy-ledger's (survey §4.1.3).
 
 ### 8.1 Packets
 
@@ -279,6 +279,7 @@ The pad protects content end to end, so the carrier never affects confidentialit
 **It is a small self-hosted program.** It runs on any always-on machine with a public address, such as a rented server or a home server with port forwarding. It ships as a single program or container, and the only setup is its address. There is no project-run relay. A person or organisation who hosts one can serve any number of pairs.
 
 **Each pair names its relay at pairing** (§6). A pair can move to another relay at any time with an authenticated "move" packet, for example to its own server when one is set up. If the old relay is already gone, the move packet travels through a fallback carrier (§9.4).
+- **For 30 days after a move,** both phones post to and collect from the old relay as well as the new one. So nothing is lost while the other phone hasn't yet received the move packet. Copies nobody needs expire on the old relay.
 
 **What the relay does:**
 - It keeps fixed-size packets in mailboxes until they are delivered, and forwards live call audio (§10).
@@ -342,13 +343,13 @@ Google's push service isn't used: it can only be triggered from a server that ho
 
 **Voice notes** use Opus at 24 kbit/s (journey §7) and travel like files, in 64 KB chunks.
 
-**Calls** use Opus at a constant 32 kbit/s in 40 ms frames: one 160-byte packet per frame, 25 per second.
+**Calls** use Opus at a constant 30 kbit/s in 20 ms frames, the encoder Android ships. Each 160-byte packet carries two frames, each with a length byte, so one packet leaves every 40 ms, 25 per second, whether or not anyone speaks.
 - **The bit rate is constant.** With a variable bit rate, packet sizes follow the speech and can reveal spoken phrases through encryption (Wright et al., IEEE S&P 2008).
-- **Pad cost:** each frame costs 176 bytes of pad with its tag mask, about 16 MB per hour of call. That is a little above the journey's 14 MB (journey §5.4).
+- **Pad cost:** each frame costs 176 bytes of pad with its tag mask, about 16 MB per hour of call in each direction. That is a little above the journey's 14 MB (journey §5.4).
 
 **How a call connects:**
 1. A "ring" packet goes through the mailbox.
-2. Both phones connect to the relay's call service with a call ID taken from the pad.
+2. Both phones join a call on the relay under a random call ID. The ID travels inside the ring packet; the relay learns it when the phones join, so it only names the call and isn't secret.
 3. The relay forwards packets between the two phones.
 
 Calls always go through the relay. A direct connection would reveal each phone's IP address to the other.
