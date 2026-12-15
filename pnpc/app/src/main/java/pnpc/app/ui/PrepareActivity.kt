@@ -64,8 +64,8 @@ class PrepareActivity : Activity() {
         root.addView(sizes)
         root.addView(Ui.text(
             this,
-            "Lay the phone on its back, screen up, on a sheet of white paper, plugged in to charge. The torch lights the paper; " +
-                "the app checks that the camera noise behaves like real photon noise and turns it into random data. " +
+            "First lay the phone on its back, screen up, on a sheet of white paper, plugged in to charge. Then tap Start where it lies. " +
+                "The torch lights the paper; the app checks that the camera noise behaves like real photon noise and turns it into random data. " +
                 "Keep the room dim or put something over the phone: light leaking in makes the check fail. " +
                 "Larger pads mean fewer meetings, but a lost phone exposes more future messages.",
             14f, dim = true,
@@ -143,11 +143,6 @@ class PrepareActivity : Activity() {
         worker.execute {
             var session: RawSession? = null
             try {
-                for (i in 10 downTo 1) {
-                    if (stop.get()) throw Stopped()
-                    setStatus("Lay the phone on its back on white paper now. Starting in $i s…")
-                    Thread.sleep(1000)
-                }
                 setStatus("Checking the camera with the torch on. Keep the phone still…")
                 dim(true)
                 val raw = info.rawSize!!
@@ -159,7 +154,7 @@ class PrepareActivity : Activity() {
                     val light = cal.reasons.any { it.contains("straight line") || it.contains("correlated") }
                     setStatus(
                         "The check failed:\n" + cal.reasons.joinToString("\n") { "• $it" } +
-                            if (light) "\n\nLight is probably getting in: cover the phone or dim the room, then try again." else "",
+                            if (light) "\n\nLight is probably getting in, or the phone moved: leave it lying still on the paper, cover it or dim the room, then try again." else "",
                     )
                     return@execute
                 }

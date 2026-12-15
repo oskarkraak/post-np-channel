@@ -85,7 +85,7 @@ This doc describes how using PNPC should feel, from installing it to the day P =
 
 ### 5.2 Prepare pad material
 
-**The user** taps "Prepare for a meeting", picks a size, and lays the phone on its back, screen up, on a sheet of white paper while it charges. The rear camera and torch then face the paper, so almost no torch light escapes into the room, and the screen dims to black. The app shows how long generation will take.
+**The user** taps "Prepare for a meeting" and picks a size, then lays the phone on its back, screen up, on a sheet of white paper while it charges, and taps Start where it lies. The rear camera and torch then face the paper, so almost no torch light escapes into the room, and the screen dims to black. The app shows how long generation will take.
 
 **Proposed size presets** (usage assumptions in §7):
 
