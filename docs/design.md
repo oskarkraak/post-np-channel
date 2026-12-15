@@ -155,7 +155,7 @@ Because the key is revealed only after the copy, a corrupted or tampered copy ca
 
 **What else crosses the cable:**
 
-- **The relay address** (§9.2). One of the two people enters it; if either phone already uses a relay, the app fills it in.
+- **The relay address** (§9.2), including the fingerprint of the relay's certificate. One of the two people enters it; if either phone already uses a relay, the app fills it in.
 - **The hedge key,** once the hedge layer exists (§8.4).
 
 Everything else comes from the pad itself: mailbox IDs, access tokens and MAC keys (§7).
@@ -307,7 +307,12 @@ The pad protects content end to end, so the carrier never affects confidentialit
 - Each mailbox and IP address gets rate and size limits.
 - There is no proof-of-work, as luar uses. Puzzles whose answers are easy to check are exactly what an NP solver makes cheap.
 
-**TLS anyway.** Connections to the relay use TLS. It hides metadata from network observers until Day X, and nothing depends on it afterwards.
+**TLS and the relay's fingerprint: a hedge for metadata.** Like the hedge layer (§8.4), this is conventional cryptography that helps only while P ≠ NP, and nothing depends on it afterwards. It protects metadata and the connection to the relay, never content, which the pad protects in any case.
+- **TLS** hides mailbox IDs, access tokens and the packets' framing from anyone watching the network. They still see that a phone talks to the relay, when, and how much.
+- **The fingerprint makes TLS check the right relay.** The relay makes its own certificate, so no certificate authority vouches for it, and a home server with only an IP address works. Its address therefore ends in the SHA-256 of that certificate (`host:port#fingerprint`, core spec §7.1), and phones accept no other certificate.
+- **What the fingerprint stops:** an attacker in the middle of the connection, for example on public Wi-Fi or through a hijacked DNS lookup. Without it, they could read what TLS hides, learn the access tokens and delete stored packets with them, or pose as the relay and quietly swallow packets until the 30-day repost. With it, the phone refuses them and shows the relay as unreachable.
+- **How it reaches the phones.** The relay program prints its full address. One person enters it at the first pairing, and it crosses the cable with the pad (§6), so the meeting vouches for the relay too. Nobody has to read or compare it. An address without a fingerprint also works: the phone then trusts the first certificate it sees and keeps it.
+- **After Day X** none of this holds. Recorded TLS traffic becomes readable, and an attacker can work out the relay's private key from its certificate and pose as it, fingerprint and all.
 
 ### 9.3 Waking the phone
 

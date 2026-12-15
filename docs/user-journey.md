@@ -34,7 +34,7 @@ This doc describes how using PNPC should feel, from installing it to the day P =
 ## 2. Principles
 
 1. **The meeting is the root of trust.** Every secure step traces back to a physical meeting (or, later, a QKD terminal). No message relies on public-key cryptography, certificate authorities or app-store signatures for its confidentiality or authenticity. (Installing the app does; see §5.1.)
-2. **No crypto knowledge needed.** Users deal with people and meetings, not keys, algorithms or fingerprints.
+2. **No crypto knowledge needed.** Users deal with people and meetings, not keys, algorithms or fingerprints. (The relay address contains a fingerprint, but nobody needs to read or compare it; see §5.3.)
 3. **One security level.** A message is either protected by the pad and an information-theoretic MAC, or it isn't sent (main doc §9.3).
 4. **Pad is a visible, budgeted resource**, like battery charge or prepaid data. Expensive actions show their cost before they happen.
 5. **Failures are safe.** A crash never causes pad reuse, tampered messages are dropped and reported, and contacts can freeze the pad of a lost phone.
@@ -124,6 +124,7 @@ This doc describes how using PNPC should feel, from installing it to the day P =
 - **Copy check.** The check code is a universal hash of the pad, with a key chosen after the copy, so both sides know they hold identical pads (main doc §9.3).
 - **Cable check.** One phone acts as USB host. Many USB-C cables only carry power, so the app detects a charge-only cable and asks for a data cable. The phone-to-phone cable link still needs testing on real phones.
 - **The relay is the only setting.** Its address crosses the cable with the pad. Mailbox names, MAC keys and masks come from the pad itself.
+- **The relay's fingerprint.** The address ends in a fingerprint of the relay's certificate, so the phones connect only to that relay and not to an impostor on the network. It's a hedge for metadata, like TLS itself: it only helps while P ≠ NP, and content never depends on it. Whoever runs the relay gets the full address from the relay program, and one person pastes it in once at the first pairing.
 - **Hedge key (after the first version).** Each phone also sends 256 bits from Android's random generator, and the XOR of the two is the key for a conventional ChaCha20-Poly1305 layer under the pad (main doc §9.2, item 4). It does nothing under P = NP, but while P ≠ NP it keeps messages safe if the pad turns out to be flawed, for example through weak camera randomness or a pad-handling bug. Contacts paired with the first version get it at their next top-up.
 
 ### 5.4 Everyday messaging
@@ -184,7 +185,7 @@ PNPC keeps three cheap measures:
 
 - **Content stays safe**, including recorded past traffic, as long as no pad was stolen.
 - **Updates are the weak spot, and we accept it.** App and operating-system updates are authorised by signatures, which a P = NP attacker can forge, and a forged update could read the pad directly. There is no practical fix for most users, so PNPC relies on early installation (§5.1). If a credible early-warning signal appears (main doc §9.6), users should turn off automatic updates.
-- **Metadata becomes visible.** The relay's TLS connection is readable, so network recorders see metadata, though never content.
+- **Metadata becomes visible.** The relay's TLS connection is readable, and its fingerprint no longer stops someone posing as the relay. So network recorders and impostors see metadata, though never content.
 
 ---
 
