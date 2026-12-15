@@ -31,8 +31,22 @@ You need JDK 17 and the Android SDK (platform 36).
 ```
 
 - The relay is `relay/build/dist/pnpc-relay-1.0.0.jar`: one file, Java 17 or later.
-- The app is `app/build/outputs/apk/release/`. To sign it, put a `keystore.properties` next to this file with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. Keep the key safe: Android only installs updates signed with the same key.
+- The app is in `app/build/outputs/apk/release/`. Android won't install it until it is signed (see below).
 - Debug builds (`:app:assembleDebug`) add two test aids that release builds don't contain: test pad from Android's random generator, and pairing over the network for emulators. Never use them for real contacts.
+
+### Signing
+
+**Two ways to sign the release APK:**
+- Put a `keystore.properties` next to this file with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`, and the build signs it.
+- Or sign the unsigned APK afterwards: `apksigner sign --ks <key file> --out pnpc.apk app-release-unsigned.apk`.
+
+**Any key works,** including the Android SDK's debug key (`~/.android/debug.keystore`, alias `androiddebugkey`, password `android`). A key of your own, made with `keytool -genkeypair -keystore pnpc-release.jks -alias pnpc -keyalg RSA -keysize 4096 -validity 10000`, differs in three ways:
+
+- **Updates.** Android installs an update only if it is signed with the same key. Switching to another key means uninstalling PNPC, which deletes all pads and contacts. So pick the key before pairing real contacts, and keep a copy if you may want to update.
+- **Who else can use it.** Someone who has a copy of the key, and can get their own build installed on your phone, can replace PNPC with a build that reads the pads. The debug key's password is public, and it also signs debug builds, so with it a debug build can install over the release app and keep its data. Your own key can have a real password and be kept offline.
+- **Keeping it.** The SDK makes the debug key automatically and quietly makes a new one if the file is gone, for example on another computer.
+
+Under P = NP, signatures can be forged anyway, so none of this protects the app after Day X (design §11).
 
 ## Running a relay
 
