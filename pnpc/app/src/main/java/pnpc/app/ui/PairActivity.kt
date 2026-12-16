@@ -51,6 +51,13 @@ class PairActivity : Activity() {
     @Volatile private var running = false
     @Volatile private var finished = false
     private var copied: Pairing.Copied? = null
+    private lateinit var askButton: Button
+    /** The USB device or accessory whose permission prompt is open, so it is never asked for twice. */
+    private var asking: String? = null
+    /** Devices or accessories the person refused; asked for again only with [askButton]. */
+    private val refused = HashSet<String>()
+    /** The device last told to switch to accessory mode, so it is told only once. */
+    private var switched: String? = null
     private val poll = object : Runnable {
         override fun run() {
             if (!running && !finished) lookForCable()
@@ -100,6 +107,8 @@ class PairActivity : Activity() {
         root.addView(setup)
         status = Ui.text(this, "Waiting for the cable…", 16f)
         root.addView(status)
+        askButton = Ui.button(this, "Ask for USB access") { askAgain() }.apply { visibility = View.GONE }
+        root.addView(askButton)
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000; visibility = View.GONE }
         root.addView(progress)
 
@@ -118,6 +127,7 @@ class PairActivity : Activity() {
         val filter = IntentFilter(ACTION_PERMISSION).apply {
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
             addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
+            addAction(UsbManager.ACTION_USB_ACCESSORY_DETACHED)
         }
         registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
         Ui.main.post(poll)
@@ -141,6 +151,19 @@ class PairActivity : Activity() {
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                ACTION_PERMISSION -> {
+                    val key = asking
+                    asking = null
+                    if (key != null && !intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) refused += key
+                }
+                // Unplugging starts over: the next connection may be asked for again.
+                UsbManager.ACTION_USB_DEVICE_DETACHED, UsbManager.ACTION_USB_ACCESSORY_DETACHED -> {
+                    asking = null
+                    refused.clear()
+                    switched = null
+                }
+            }
             if (!running) lookForCable()
         }
     }
@@ -148,14 +171,17 @@ class PairActivity : Activity() {
     private fun permission(): PendingIntent =
         PendingIntent.getBroadcast(this, 0, Intent(ACTION_PERMISSION).setPackage(packageName), PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
+    private fun pnpcAccessory(): UsbAccessory? =
+        usb.accessoryList?.firstOrNull { it.manufacturer == Aoa.MANUFACTURER && it.model == Aoa.MODEL }
+
     /** Host if this phone sees a USB device; accessory if Android reports a PNPC accessory. */
     private fun lookForCable() {
         if (running || finished) return
-        val acc: UsbAccessory? = usb.accessoryList?.firstOrNull { it.manufacturer == Aoa.MANUFACTURER && it.model == Aoa.MODEL }
+        askButton.visibility = View.GONE
+        val acc: UsbAccessory? = pnpcAccessory()
         if (acc != null) {
             if (!usb.hasPermission(acc)) {
-                setStatus("Allow PNPC to use the USB connection.")
-                usb.requestPermission(acc, permission())
+                needPermission(ACCESSORY, androidAsks = true)
                 return
             }
             val pfd = usb.openAccessory(acc) ?: run { setStatus("Could not open the USB connection."); return }
@@ -164,10 +190,10 @@ class PairActivity : Activity() {
         }
         val dev: UsbDevice = usb.deviceList.values.firstOrNull() ?: return
         if (!usb.hasPermission(dev)) {
-            setStatus("Allow PNPC to use the USB connection.")
-            usb.requestPermission(dev, permission())
+            needPermission(dev.deviceName, androidAsks = Aoa.isAccessory(dev))
             return
         }
+        if (!Aoa.isAccessory(dev) && switched == dev.deviceName) return // it is restarting as an accessory
         val conn = usb.openDevice(dev) ?: run { setStatus("Could not open the USB device."); return }
         if (Aoa.isAccessory(dev)) {
             try {
@@ -179,8 +205,51 @@ class PairActivity : Activity() {
         } else {
             val ok = Aoa.switchToAccessory(conn)
             conn.close()
+            if (ok) switched = dev.deviceName
             setStatus(if (ok) "Connecting to the other phone…" else "The connected device isn't a phone that can pair. Is PNPC open on the other phone?")
         }
+    }
+
+    /**
+     * Gets permission for the USB device or accessory [key] with at most one prompt open at a time.
+     * When the manifest names it ([androidAsks]: PNPC's accessory, or a phone in accessory mode),
+     * Android itself asks whether to open PNPC, and saying yes grants access, with an option to
+     * always allow it. Asking as well would put two prompts on screen, so the app only asks when
+     * the person taps [askButton], for example after dismissing Android's prompt.
+     */
+    private fun needPermission(key: String, androidAsks: Boolean) {
+        when {
+            asking == key -> setStatus("Allow PNPC to use the USB connection.")
+            key in refused -> {
+                setStatus("PNPC wasn't allowed to use the USB connection, so the phones can't pair.")
+                askButton.visibility = View.VISIBLE
+            }
+            androidAsks -> {
+                setStatus("When Android asks to open PNPC for this connection, tap OK. Tick \"Always\" to skip this next time.")
+                askButton.visibility = View.VISIBLE
+            }
+            else -> request(key)
+        }
+    }
+
+    private fun request(key: String) {
+        val acc = pnpcAccessory()
+        val dev = usb.deviceList.values.firstOrNull()
+        asking = key
+        setStatus("Allow PNPC to use the USB connection.")
+        when {
+            key == ACCESSORY && acc != null -> usb.requestPermission(acc, permission())
+            dev != null && dev.deviceName == key -> usb.requestPermission(dev, permission())
+            else -> asking = null
+        }
+    }
+
+    private fun askAgain() {
+        askButton.visibility = View.GONE
+        val acc = pnpcAccessory()
+        val key = if (acc != null) ACCESSORY else usb.deviceList.values.firstOrNull()?.deviceName ?: return
+        refused -= key
+        if (asking != key) request(key)
     }
 
     private fun startDebug(host: String?) {
@@ -302,5 +371,6 @@ class PairActivity : Activity() {
 
     companion object {
         const val ACTION_PERMISSION = "pnpc.app.USB_PERMISSION"
+        private const val ACCESSORY = "accessory"
     }
 }

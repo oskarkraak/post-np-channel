@@ -50,6 +50,13 @@
             <meta-data
                 android:name="android.hardware.usb.action.USB_ACCESSORY_ATTACHED"
                 android:resource="@xml/accessory_filter" />
+            <!-- On the host phone: the other phone once it has restarted in accessory mode. -->
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
+                android:resource="@xml/aoa_device_filter" />
         </activity>
 
         <activity android:name=".ui.ChatActivity" android:windowSoftInputMode="adjustResize" />
