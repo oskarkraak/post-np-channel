@@ -29,4 +29,10 @@ interface FrameSource {
 
     /** The next frame of any settings, or null after [timeoutMs]. */
     fun nextFrame(timeoutMs: Long): Frame?
+
+    /** Turns the camera and torch off, for example to let the phone cool down. */
+    fun pause()
+
+    /** Turns them on again with the last settings, clearing [error]. Throws if the camera won't open. */
+    fun resume()
 }

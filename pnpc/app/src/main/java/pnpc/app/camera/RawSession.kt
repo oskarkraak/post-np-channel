@@ -61,6 +61,9 @@ class RawSession(private val manager: CameraManager, val info: CameraInfo, val r
     @Volatile
     private var requestedIso = 0
 
+    @Volatile
+    private var requestedTorch = true
+
     @SuppressLint("MissingPermission")
     fun open(timeoutMs: Long = 8000) {
         val opened = CountDownLatch(1)
@@ -131,6 +134,7 @@ class RawSession(private val manager: CameraManager, val info: CameraInfo, val r
         if (info.hotPixelOff) b.set(CaptureRequest.HOT_PIXEL_MODE, CaptureRequest.HOT_PIXEL_MODE_OFF)
         requestedExposureNs = exposureNs
         requestedIso = iso
+        requestedTorch = torch
         s.setRepeatingRequest(b.build(), captureCallback, handler)
         frames.clear()
     }
@@ -241,7 +245,27 @@ class RawSession(private val manager: CameraManager, val info: CameraInfo, val r
         while (map.size > 8) map.remove(map.keys.min())
     }
 
+    override fun pause() {
+        closeCamera()
+    }
+
+    override fun resume() {
+        error = null
+        frames.clear()
+        synchronized(lock) {
+            pendingSamples.clear()
+            pendingResults.clear()
+        }
+        open()
+        if (requestedExposureNs > 0) setSettings(requestedExposureNs, requestedIso, requestedTorch)
+    }
+
     override fun close() {
+        closeCamera()
+        thread.quitSafely()
+    }
+
+    private fun closeCamera() {
         try {
             session?.close()
         } catch (_: Exception) {
@@ -257,6 +281,5 @@ class RawSession(private val manager: CameraManager, val info: CameraInfo, val r
         session = null
         device = null
         reader = null
-        thread.quitSafely()
     }
 }

@@ -40,9 +40,23 @@ class RunFiles(val dir: File) {
 
 /** Battery and thermal state; generation pauses when the phone gets hot. */
 data class DeviceStatus(val batteryTempC: Double, val batteryPercent: Int, val charging: Boolean, val thermal: Int) {
-    val hot: Boolean get() = thermal >= PowerManager.THERMAL_STATUS_SEVERE || batteryTempC >= 45.0
+    val hot: Boolean get() = thermal >= PowerManager.THERMAL_STATUS_SEVERE || batteryTempC >= HOT_C
+
+    /** Cool enough to go on after a pause; a few degrees below [hot], so it doesn't flip back at once. */
+    val cool: Boolean get() = thermal < PowerManager.THERMAL_STATUS_SEVERE && batteryTempC < COOL_C
+
+    /** What a pause tells the person: the battery's temperature now, and the one it goes on at. */
+    fun pauseText(): String =
+        if (batteryTempC >= COOL_C) {
+            "Paused: the phone is hot. Battery %.0f °C, going on below %.0f °C.".format(batteryTempC, COOL_C)
+        } else {
+            "Paused: Android reports the phone is overheating (battery %.0f °C). Going on once it no longer does.".format(batteryTempC)
+        }
 
     companion object {
+        const val HOT_C = 45.0
+        const val COOL_C = 42.0
+
         fun read(context: Context): DeviceStatus {
             val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
             val temp = (battery?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10.0
@@ -135,24 +149,37 @@ class PadGenerator(
                     lastStats = now
                     onStats(stats())
                 }
-                if (now - lastStatus > 30_000_000_000L) {
+                if (now - lastStatus > 10_000_000_000L) {
                     lastStatus = now
                     device = status()
                 }
                 if (device.hot) {
-                    // Too hot: let the phone cool down before going on.
-                    paused = "Paused: the phone is hot."
+                    // Too hot: turn the camera and torch off, and go on once the phone has cooled.
+                    paused = device.pauseText()
                     onStats(stats())
-                    Thread.sleep(30_000)
-                    lastStatus = 0
                     prev = null
                     packer.discardPartial()
+                    s.pause()
+                    val cooled = coolDown {
+                        device = it
+                        paused = it.pauseText()
+                        onStats(stats())
+                    }
+                    if (!cooled) break
+                    s.resume()
+                    lastStatus = System.nanoTime()
+                    paused = "Cooled down. Going on…"
+                    onStats(stats())
                     continue
                 }
-                val f = s.nextFrame(20_000)
+                val f = s.nextFrame(1_000) // short, so a stop is noticed quickly
                 if (f == null) {
-                    s.error?.let { throw IllegalStateException(it) }
-                    continue
+                    val err = s.error ?: continue
+                    // A hot phone may take the camera away. Then cool down and reopen it, as above.
+                    device = status()
+                    lastStatus = System.nanoTime()
+                    if (device.hot) continue
+                    throw IllegalStateException(err)
                 }
                 if (!s.matchesRequest(f)) {
                     prev = null
@@ -203,6 +230,22 @@ class PadGenerator(
             writer.close()
         }
         return stats().also(onStats)
+    }
+
+    /**
+     * Waits, checking [stop] every second and the temperature every 10 seconds, until the phone
+     * is [DeviceStatus.cool]. Returns false if stopped first.
+     */
+    private fun coolDown(seen: (DeviceStatus) -> Unit): Boolean {
+        var waited = 0
+        while (!stop.get()) {
+            Thread.sleep(1000)
+            if (++waited % 10 != 0) continue
+            val d = status()
+            seen(d)
+            if (d.cool) return true
+        }
+        return false
     }
 
     /** Packs extracted bits into bytes for the contribution, stopping when enough are written. */

@@ -71,14 +71,18 @@ class PrepareActivity : Activity() {
             14f, dim = true,
         ))
         start = Ui.button(this, "Start") { startRun() }
-        stopButton = Ui.button(this, "Stop") { stop.set(true) }.apply { isEnabled = false }
+        stopButton = Ui.button(this, "Stop") { stopRun() }.apply { isEnabled = false }
         root.addView(Ui.row(this, Ui.weight(start), Ui.weight(stopButton)))
         status = Ui.text(this, "", 15f)
         root.addView(status)
         root.addView(Ui.button(this, "Delete the prepared pad") {
-            Ui.confirm(this, "Delete prepared pad?", "The prepared random data is overwritten. Contacts are not affected.", "Delete") {
+            val running = if (busy) " Preparing stops first." else ""
+            Ui.confirm(this, "Delete prepared pad?", "The prepared random data is overwritten. Contacts are not affected.$running", "Delete") {
+                // The worker runs one task at a time, so the wipe follows the end of any run.
+                stopRun()
                 worker.execute {
                     store.contribution.wipeAll()
+                    setStatus("The prepared pad was deleted.")
                     Ui.main.post { refresh() }
                 }
             }
@@ -104,6 +108,14 @@ class PrepareActivity : Activity() {
     }
 
     private fun setStatus(s: String) = Ui.main.post { status.text = s }
+
+    /** Asks a run to stop; it notices within about a second, also while paused. */
+    private fun stopRun() {
+        if (!busy) return
+        stop.set(true)
+        stopButton.isEnabled = false
+        setStatus("Stopping…")
+    }
 
     private fun dim(on: Boolean) = Ui.main.post {
         val lp = window.attributes
@@ -162,7 +174,8 @@ class PrepareActivity : Activity() {
                 val result = PadGenerator(session, cal, store.contribution, target, stop, { DeviceStatus.read(this) }) { st ->
                     val left = (st.target - st.bytes).coerceAtLeast(0)
                     val eta = if (st.rateMbps > 0) Calibrator.duration(left * 8 / (st.rateMbps * 1e6)) else "…"
-                    setStatus(
+                    // After Stop, keep showing "Stopping…" until the run has ended.
+                    if (!stop.get()) setStatus(
                         "${Messenger.padText(st.bytes)} of ${Messenger.padText(st.target)} · %.1f Mbit/s · %s left".format(st.rateMbps, eta) +
                             (st.paused?.let { "\n$it" } ?: ""),
                     )
