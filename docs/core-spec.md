@@ -253,6 +253,8 @@ Packets exported for another carrier (design §9.4): `"PNPCPKT1"`, then records 
 4. **Key:** the copy-check key comes from the host if it holds one, otherwise from the other phone. Each phone sets aside the first 32 random bytes it prepares as its key, never as pad, and sets aside a new one after giving it away. The holder sends it as KEY and then deletes it.
 5. **Code:** each phone computes `Poly1305(key, whole pad)`. The code is the first 5 bytes of the result read as a big-endian number, modulo 10⁸, shown as two groups of four digits.
 6. **Confirm:** each person compares the codes. Both phones must send CONFIRM; any ABORT, error or timeout wipes the new pad on both.
+
+If the ceremony fails, each phone wipes every chunk it had started to send, and keeps the chunks it never sent as prepared pad. Before reading a chunk's first piece, it records the chunk's name in a lock file and syncs it. After a crash, it wipes the chunks the lock names.
 7. **Install:** the pad becomes segment 0 of a new contact, or the next segment of the topped-up contact.
 
 A wrong code means the copy is damaged or someone interfered. The key is revealed only after the copy, so a device in the cable can't fake matching pads: it would have to guess the key's effect (design §6).

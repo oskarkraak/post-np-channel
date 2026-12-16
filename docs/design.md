@@ -136,6 +136,7 @@ The user's side is in journey §5.3: connect the cable, wait a few minutes, comp
 - The pad is uniform if either generator was good.
 - The XOR happens in place as data arrives, so pairing needs no extra storage.
 - The contributions are gone afterwards, overwritten by the pad.
+- If pairing fails, only the parts that had started to cross the cable are wiped, since someone else may have seen them. The rest never left the phone and stays prepared for the next try.
 - If the two contributions differ in size, the pad is as long as the shorter one.
 
 **USB link.** When the cable goes in, USB-C makes one phone the host. That phone is "A" in the pad layout (§7).

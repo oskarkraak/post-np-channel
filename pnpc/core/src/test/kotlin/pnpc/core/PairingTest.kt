@@ -138,6 +138,65 @@ class PairingTest {
         }
     }
 
+    /** A cable that is pulled after [sendsBeforeCut] messages from this end; both ends then fail. */
+    private class CutLink(
+        private val inner: PipeLink,
+        private val cut: java.util.concurrent.atomic.AtomicBoolean,
+        private val sendsBeforeCut: Int,
+    ) : Link {
+        private var sends = 0
+        override fun send(message: ByteArray) {
+            if (cut.get() || ++sends > sendsBeforeCut) {
+                cut.set(true)
+                throw PairingFailed("cable pulled")
+            }
+            inner.send(message)
+        }
+
+        override fun receive(timeoutMs: Long): ByteArray {
+            val end = System.currentTimeMillis() + timeoutMs
+            while (System.currentTimeMillis() < end) {
+                if (cut.get()) throw PairingFailed("cable pulled")
+                try {
+                    return inner.receive(20)
+                } catch (_: PairingFailed) {
+                }
+            }
+            throw PairingFailed("timeout")
+        }
+
+        override fun close() {}
+    }
+
+    @Test
+    fun brokenCableKeepsUnsentPad() {
+        val host = contribution("h5", 3, 8)
+        val dev = contribution("d5", 3, 9)
+        val before = (host.chunks() + dev.chunks()).associate { it.path to it.readBytes() }
+        val (l1, l2) = PipeLink.pair()
+        val cut = java.util.concurrent.atomic.AtomicBoolean(false)
+        // 64 KiB pieces, so 4 per chunk. The host gets out HELLO and all of chunk 1, then the
+        // cable goes while it sends the first piece of chunk 2.
+        val p1 = Pairing(CutLink(l1, cut, 1 + 4), true, host, null, "r:1", piece = 64 * 1024)
+        val p2 = Pairing(CutLink(l2, cut, Int.MAX_VALUE), false, dev, null, null, piece = 64 * 1024)
+        val f1 = pool.submit(Callable { runCatching { p1.copy() } })
+        val f2 = pool.submit(Callable { runCatching { p2.copy() } })
+        assertTrue(f1.get(60, TimeUnit.SECONDS).exceptionOrNull() is PairingFailed)
+        assertTrue(f2.get(60, TimeUnit.SECONDS).exceptionOrNull() is PairingFailed)
+        // The host had started on chunks 1 and 2, so only chunk 3 is left, untouched.
+        assertEquals(1, host.chunks().size)
+        // The other phone may have read one piece further, but whatever is left is untouched.
+        assertTrue(dev.chunks().isNotEmpty())
+        for (f in host.chunks() + dev.chunks()) assertArrayEquals(before[f.path], f.readBytes())
+        assertTrue(host.hasCheckKey() && dev.hasCheckKey()) // no key was sent
+        assertFalse(File(host.dir, Contribution.LOCK).exists())
+        // What is left pairs normally.
+        val (m1, m2) = PipeLink.pair()
+        val q1 = pool.submit(Callable { Pairing(m1, true, host, null, "r:1", piece = 64 * 1024).copy() })
+        val q2 = pool.submit(Callable { Pairing(m2, false, dev, null, null, piece = 64 * 1024).copy() })
+        assertEquals(q1.get(60, TimeUnit.SECONDS).code, q2.get(60, TimeUnit.SECONDS).code)
+    }
+
     @Test
     fun interruptedPairingIsWipedOnRecovery() {
         val c = contribution("h4", 2, 7)

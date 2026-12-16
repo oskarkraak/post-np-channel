@@ -34,7 +34,11 @@ class Contribution(val dir: File, val chunkSize: Long = CHUNK) {
 
     fun dropCheckKey() = SafeFile.wipe(keyFile)
 
-    /** Wipes leftovers of a pairing that was interrupted (design §6: contributions never come back). */
+    /**
+     * Wipes leftovers of a pairing that was interrupted: the chunks listed in the lock, which had
+     * started to cross the cable (design §6: what was sent never comes back). Chunks that weren't
+     * sent are still pristine and stay.
+     */
     fun recover() {
         val lock = File(dir, LOCK)
         if (!lock.exists()) return
@@ -202,9 +206,11 @@ class Pairing(
         }
 
         val own = contribution.chunks().takeLast(k)
-        File(contribution.dir, Contribution.LOCK).writeText(own.joinToString("\n") { it.name })
+        // Chunks whose bytes have started to leave this phone. Only these are wiped if pairing
+        // fails; the rest were never sent and stay for the next attempt.
+        val sent = ArrayList<File>()
         try {
-            transfer(own)
+            transfer(own, sent)
             val key: ByteArray
             if (keySender) {
                 key = contribution.checkKey()
@@ -233,12 +239,20 @@ class Pairing(
             copied = c
             return c
         } catch (e: Exception) {
-            discard(own)
+            discard(sent)
             throw e
         }
     }
 
-    private fun transfer(own: List<File>) {
+    /** Records [sent] in the lock, synced, so that recovery after a crash wipes exactly these. */
+    private fun lock(sent: List<File>) {
+        FileOutputStream(File(contribution.dir, Contribution.LOCK)).use { out ->
+            out.write(sent.joinToString("\n") { it.name }.toByteArray(StandardCharsets.UTF_8))
+            out.fd.sync()
+        }
+    }
+
+    private fun transfer(own: List<File>, sent: MutableList<File>) {
         val total = own.size * contribution.chunkSize
         require(contribution.chunkSize % piece == 0L)
         val queue = ArrayBlockingQueue<ByteArray>(4)
@@ -258,6 +272,9 @@ class Pairing(
         var done = 0L
         val buf = ByteArray(piece)
         for (f in own) {
+            // Mark the chunk before its first byte is read for sending.
+            sent += f
+            lock(sent)
             RandomAccessFile(f, "rw").use { r ->
                 var at = 0L
                 while (at < contribution.chunkSize) {

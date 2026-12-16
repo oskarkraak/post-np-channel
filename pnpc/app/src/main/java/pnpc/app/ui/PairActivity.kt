@@ -290,10 +290,13 @@ class PairActivity : Activity() {
         finished = true
         link?.close()
         val msg = if (e is PairingFailed) e.message else "Pairing failed: ${e.message}"
+        // Pad that had started to cross the cable is wiped; the rest stays prepared.
+        val left = store.contribution.readyBytes()
         Ui.main.post {
             progress.visibility = View.GONE
             check.visibility = View.GONE
-            status.text = "$msg\n\nNothing was saved. Close this screen on both phones and start again."
+            status.text = "$msg\n\nNo contact was saved. Prepared pad left on this phone: ${Messenger.padText(left)}. " +
+                "Close this screen on both phones and start again."
         }
     }
 
