@@ -94,8 +94,8 @@ WantedBy=multi-user.target
 
 ## Limits of this version
 
-- **USB pairing hasn't been tried on real phones yet.** The pairing protocol is tested in code and was tested between emulators over the network, but the USB accessory link needs two real phones and a data cable. Try it before relying on it.
-- **Making pad needs a camera that delivers raw sensor data with manual exposure,** and both phones must prepare pad: the pad is as long as the smaller of the two contributions (design §6). The camera check was tested on one phone.
+- **USB pairing has worked between one pair of real phones.** The pairing protocol is also tested in code and between emulators. Phones differ in how they handle phone-to-phone USB, so try yours, with your cable, before relying on it.
+- **Making pad needs a camera that delivers raw sensor data with manual exposure,** and both phones must prepare pad: the pad is as long as the smaller of the two contributions (design §6). The camera check has passed on two phones.
 - **Calls always go through the relay,** at a constant 30 kbit/s, using about 16 MB of pad an hour in each direction.
 - **After a relay move,** both phones post to both relays for 30 days, so packets sent during the move aren't lost. Unneeded copies expire on the old relay.
 - **Not in this version:** QR pairing by camera, the hedge layer, groups, video calls (design §2).

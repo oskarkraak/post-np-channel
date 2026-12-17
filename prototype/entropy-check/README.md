@@ -4,7 +4,7 @@ An Android app that measures whether a phone's camera can produce pad randomness
 
 ## How to use it
 
-1. Install `dist/pnpc-entropy-check-0.1.apk` (Android 10 or newer). Copy it to the phone and open it, or run `adb install dist/pnpc-entropy-check-0.1.apk`. Android will ask you to allow installs from the app you open it with, because it isn't from the Play Store.
+1. Build the APK (see [Building](#building)) and install `app/build/outputs/apk/debug/app-debug.apk` on a phone with Android 10 or newer. Copy it to the phone and open it, or run `adb install app/build/outputs/apk/debug/app-debug.apk`. Android will ask you to allow installs from the app you open it with, because it isn't from the Play Store.
 2. Open **PNPC Entropy Check** and allow camera access.
 3. Tap **Check camera**. This takes a second and shows whether the phone offers what the test needs.
 4. Tap **Calibrate**. You get 10 seconds to lay the phone on its back, screen up, on a sheet of white printer paper. The torch comes on; leave the phone still for about a minute. The result is **PASS** or **FAIL**, with reasons.
@@ -65,7 +65,7 @@ An Android app that measures whether a phone's camera can produce pad randomness
   - too little noise.
 
   The NIST statistical estimate alone would have passed it (0.996 of 1 bit), which is why the physics checks come first.
-- **Not yet tested on a real phone.** The thresholds still need tuning on real phones.
+- **One real phone.** Calibration passed, at 2.1 Mbit/s, but only with no light leaking in around the phone. The thresholds still need tuning on more phones.
 
 ## Building
 
@@ -75,7 +75,7 @@ JDK 17 and the Android SDK (platform 36). Run `gradlew testDebugUnitTest assembl
 
 - **The Toeplitz seed comes from Android's random generator.** The seed may be public, and physical noise can't adapt to it, but a reviewer may prefer a seed from an earlier camera run.
 - **Only one estimator runs on the phone.** The full SP 800-90B set runs on a PC with NIST's tool on the exported samples. Restart tests aren't collected.
-- **Thresholds are first guesses.** They need tuning on real phones.
+- **Thresholds are first guesses.** They need tuning on more phones.
 - **The screen stays on**, dimmed, because Android stops camera access when the screen turns off.
 - **Only one phone generates.** Combining two phones is for the real app.
 - **It reads only a central 1024 × 1024 patch** of the sensor, so the overnight run is slower than a full app would be. Calibration also reports the rate a full app could reach from the whole sensor.
